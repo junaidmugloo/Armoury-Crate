@@ -1,0 +1,6 @@
+Package {
+    name: "armory"
+    version: "2.1.0"
+    entry: "armory.main"
+    ffi: Ffi { symbols: ["pc_*"] }
+}

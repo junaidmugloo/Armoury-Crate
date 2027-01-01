@@ -1,0 +1,225 @@
+namespace armory
+
+fn navigation(d: Dashboard) needs { Desktop } {
+    for i in 0..6 {
+        let k=i.to_i32()
+        let x=184+k*65
+        let label=match k { 0=>"Home",1=>"Lighting",2=>"Device",3=>"Profiles",4=>"Tools",_=>"Fn keys" }
+        let active=d.page==k
+        let hot=d.remaining==0 && Desktop.button(40+k,x,4,65,48)>0
+        if hot { box(x+1,10,63,35,8,0x252a30) }
+        text(x+32,17,14,1,if active { 0xcefa69 } else if hot { 0xffffff } else { 0xb8c2d1 },1,label)
+        if active { box(x+8,52,49,3,1,0xcefa69) }
+    }
+}
+
+fn btn(id:i32,x:i32,y:i32,w:i32,s:str,active:bool,enabled:bool) needs { Desktop } {
+    let state=if enabled { Desktop.button(id,x,y,w,36) } else { 0 }
+    let bg:i32=if !enabled { 0x20232a } else if active { 0xcefa69 } else if state>0 { 0x39424e } else { 0x292e37 }
+    let fg:i32=if !enabled { 0x747c88 } else if active { 0x121b0b } else { 0xe4e9f1 }
+    if state==2 { box(x-2,y-2,w+4,40,10,0xf0f4fa) }
+    box(x,y,w,36,8,bg)
+    text(x+w/2,y+8,14,1,fg,1,s)
+}
+
+fn page_title(title:str,sub:str) needs { Desktop } {
+    text(30,73,26,1,0xf4f6fa,0,title)
+    text(858,86,14,0,0xa6afbf,2,sub)
+}
+fn effect_name(id:i32) -> str {
+    match id { 0=>"Static",1=>"Breathing",2=>"Color cycle",_=>"Strobe" }
+}
+fn keyboard(l:Lighting) needs { Desktop } {
+    let c=if l.level==0 { 0x454b55 } else { l.color }
+    box(568,170,270,105,10,0x101216)
+    for i in 0..5 {
+        for j in 0..14 {
+            let x=578+18*j.to_i32()
+            let y=179+18*i.to_i32()
+            if i==4 && j>2 && j<9 { continue }
+            let w:i32=if i==4 && j==2 { 123 } else { 15 }
+            let key=if l.effect==2 && l.level>0 { swatch(j.to_i32()*10/14) } else { c }
+            box(x,y,w,14,3,key)
+            box(x+2,y+2,w-4,10,2,0x242832)
+        }
+    }
+}
+fn lighting(d:Dashboard) needs { Desktop } {
+    let l=d.light
+    page_title("Keyboard lighting","TUF Gaming F15    /    Single-zone RGB")
+    panel(30,123,504,327)
+    text(50,141,17,1,0xeff2f8,0,"Effect")
+    for i in 0..4 {
+        let j=i.to_i32()
+        btn(50+j,50+j*118,174,110,effect_name(j),l.effect==j,l.rgb)
+    }
+    text(50,228,17,1,0xeff2f8,0,"Color")
+    text(514,232,13,0,0xabb6c7,2,if l.effect==2 { "Cycles through all colors" } else { "Select a color to preview" })
+    for i in 0..10 {
+        let j=i.to_i32()
+        let x=50+j*36
+        let c=swatch(j)
+        let hot=l.rgb && l.effect!=2 && Desktop.button(61+j,x,259,34,36)>0
+        if hot || (l.color==c && l.effect!=2) { box(x,260,34,34,17,0xe6ecf6) }
+        box(x+2,262,30,30,15,0x191c22)
+        box(x+5,265,24,24,12,if l.effect==2 { 0x555c68 } else { c })
+    }
+    btn(71,415,259,99,"Custom…",false,l.rgb && l.effect!=2)
+    text(50,310,17,1,0xeff2f8,0,"Effect speed")
+    for i in 0..3 {
+        let j=i.to_i32()
+        btn(58+j,50+j*157,342,149,match j { 0=>"Slow",1=>"Normal",_=>"Fast" },l.speed==j,l.rgb && l.effect!=0)
+    }
+    text(50,401,13,0,0xa6afbf,0,if !l.rgb { "ASUS RGB controller unavailable." } else if l.effect==3 { "Strobe uses flashing light." } else { "Preview changes this session. Save effect keeps it after reboot." })
+    panel(548,123,310,327)
+    text(568,141,17,1,0xf4f6fa,0,"Preview")
+    text(838,145,13,0,0xa6afbf,2,effect_name(l.effect))
+    keyboard(l)
+    text(568,293,16,1,0xeff2f8,0,"Brightness")
+    for i in 0..4 {
+        let j=i.to_i32()
+        btn(54+j,568+j*69,322,63,match j { 0=>"Off",1=>"Low",2=>"Mid",_=>"High" },l.level==j,l.level>=0)
+    }
+    btn(72,568,392,113,"Preview",false,l.rgb)
+    btn(73,689,392,149,"Save effect",true,l.rgb)
+    panel(30,464,828,109)
+    text(50,478,17,1,0xeff2f8,0,"Lighting timing")
+    text(838,481,13,0,0xa6afbf,2,"Choose when the keyboard lights up")
+    for i in 0..4 {
+        let j=i.to_i32()
+        let bit:i32=match j { 0=>1,1=>2,2=>4,_=>8 }
+        let name=match j { 0=>"Startup",1=>"Awake",2=>"Sleep",_=>"Shutdown" }
+        let active=(l.flags & bit)!=0
+        btn(74+j,50+j*151,515,143,if active { "$name  ·  On" } else { "$name  ·  Off" },active,l.states)
+    }
+    btn(78,692,515,146,"Save timing",false,l.states)
+}
+
+fn devices(d:Dashboard) needs { Desktop } {
+    page_title("Device controls","ASUS System Control Interface   /   FX506HC")
+    panel(30,123,828,135)
+    text(50,143,18,1,0xf4f6fa,0,"Operating mode")
+    text(50,175,14,0,0xb0bac8,0,"Changes the ASUS cooling and power preset.")
+    text(50,201,14,0,0xb0bac8,0,"Turbo requires AC power.")
+    btn(80,421,171,123,"Silent",d.thermal==80,d.thermal_ok)
+    btn(81,552,171,155,"Performance",d.thermal==81,d.thermal_ok)
+    btn(82,715,171,123,"Turbo",d.thermal==82,d.thermal_ok && d.plugged==1)
+    panel(30,272,828,135)
+    text(50,292,18,1,0xf4f6fa,0,"Graphics mode")
+    text(50,324,14,0,0xb0bac8,0,"Standard enables NVIDIA. Eco uses integrated graphics.")
+    text(50,350,14,0,0xb0bac8,0,"Close games and disconnect external monitors first.")
+    btn(86,547,322,142,"Standard",d.eco==0,d.eco>=0)
+    btn(87,697,322,141,"Eco",d.eco==1,d.eco>=0)
+    panel(30,421,828,135)
+    text(50,441,18,1,0xf4f6fa,0,"Battery charge limit")
+    text(50,473,14,0,0xb0bac8,0,"Stops charging at the selected percentage.")
+    text(50,499,14,0,0xb0bac8,0,"Choose 100% to allow a full charge.")
+    for i in 0..3 {
+        let j=i.to_i32()
+        let limit=60+20*j
+        btn(83+j,441+j*135,471,127,"$limit%",d.charge==limit,d.charge_ok)
+    }
+}
+fn profiles(d:Dashboard) needs { Desktop } {
+    page_title("Game & app profiles","Save your lighting, brightness and Windows power mode")
+    for i in 0..3 {
+        let y=123+149*i.to_i32()
+        let j=i.to_i32()
+        let s=d.profiles[i]
+        panel(30,y,828,135)
+        box(50,y+30,5,75,2,if s.saved { s.values[1] } else { 0x424b5a })
+        text(75,y+30,20,1,0xf4f6fa,0,match j { 0=>"Gaming",1=>"Work",_=>"Night" })
+        let mode=match s.values[4] { 0=>"Efficiency",1=>"Balanced",_=>"Performance" }
+        let sub=if s.saved { "${effect_name(s.values[0])}   /   Brightness ${s.values[3]} of 3   /   $mode" } else { "No settings saved" }
+        text(75,y+71,15,0,0xb2bccb,0,sub)
+        btn(100+j,504,y+25,161,if s.saved { "Replace profile" } else { "Save current" },false,true)
+        btn(103+j,673,y+25,165,"Apply",true,s.saved)
+        if s.linked {
+            btn(136+j,504,y+73,161,"Unlink app",false,true)
+        } else {
+            btn(130+j,504,y+73,161,"Link game or app",false,true)
+        }
+        btn(133+j,673,y+73,165,"Launch + apply",false,s.saved && s.linked)
+    }
+}
+fn tools_panel() needs { Desktop } {
+    page_title("System tools","Windows settings and official ASUS downloads")
+    for i in 0..3 {
+        let col=i.to_i32()
+        let x=30+280*col
+        panel(x,123,268,433)
+        text(x+20,145,18,1,0xf4f6fa,0,match col { 0=>"Display & input",1=>"Gaming & system",_=>"Network & support" })
+        for j in 0..5 {
+            let k=col*5+j.to_i32()
+            let name=match k {
+                0=>"Display & night light",1=>"Advanced display",2=>"Graphics preferences",3=>"Touchpad",4=>"Sound & speakers",
+                5=>"Microphone access",6=>"Windows Game Mode",7=>"Game captures",8=>"Windows Update",9=>"Bluetooth",
+                10=>"Wi-Fi",11=>"Startup apps",12=>"FX506HC drivers",13=>"ASUS Armoury Crate",_=>"Power & battery"
+            }
+            let y=190+j.to_i32()*69
+            let hot=Desktop.button(110+k,x+16,y,236,54)>0
+            box(x+16,y,236,54,9,if hot { 0x37404b } else { 0x242931 })
+            text(x+30,y+17,14,1,0xe5eaf2,0,name)
+            line(x+220,y+31,x+229,y+22,0xcefa69)
+            line(x+220,y+22,x+229,y+22,0xcefa69)
+            line(x+229,y+22,x+229,y+31,0xcefa69)
+        }
+    }
+}
+fn fn_panel() needs { Desktop } {
+    let enabled=Desktop.osd(5)==1
+    let status=Desktop.osd(3)
+    let last=Desktop.osd(4)
+    let label=match last {
+        0=>"Try Fn + Up or Down to adjust the keyboard backlight.",
+        196 | 197 | 199 | 1000=>"Last event   /   Keyboard brightness",
+        174 | 153=>"Last event   /   Fan mode",
+        178 | 179=>"Last event   /   Lighting effect",
+        16 | 32 | 1002=>"Last event   /   Screen brightness",
+        124=>"Last event   /   Microphone",
+        107=>"Last event   /   Touchpad",
+        79=>"Last event   /   Windows key lock",
+        _=>"Last event   /   ASUS shortcut"
+    }
+    page_title("Fn keys","TUF Gaming F15    /    FX506HC")
+    panel(30,123,828,123)
+    text(50,140,19,1,0xf4f6fa,0,"On-screen popups")
+    let info=if Desktop.read(13)==1 { "Read-only preview" } else if !enabled { "Popups are off" } else if status==1 { "Listening for ASUS shortcuts" }
+        else if status==0 { "Connecting to ASUS…" } else if status==2 { "Brightness monitoring only" } else { "ASUS event listener unavailable" }
+    text(50,173,14,1,0xcefa69,0,info)
+    text(50,203,14,0,0xb1bdcd,0,if enabled { label.clone() } else { "Turn on popups to see shortcut feedback." })
+    btn(140,592,165,88,if enabled { "On" } else { "Off" },enabled,true)
+    btn(141,690,165,148,"Test popup",false,enabled)
+    for i in 0..2 {
+        let col=i.to_i32()
+        let x=30+421*col
+        panel(x,260,407,306)
+        text(x+20,277,17,1,0xf4f6fa,0,if col==0 { "Lighting & cooling" } else { "Display & sound" })
+        for j in 0..5 {
+            let k=col*5+j.to_i32()
+            let y=319+j.to_i32()*48
+            let keys=match k {
+                0=>"Fn + Up",1=>"Fn + Down",2=>"Fn + Left / Right",3=>"Fn + F5",4=>"Fn + Windows",
+                5=>"Fn + F1 / F2 / F3",6=>"Fn + F4",7=>"Fn + F6",8=>"Fn + F7 / F8",_=>"Fn + F10"
+            }
+            let desc=match k {
+                0=>"Backlight up",1=>"Backlight down",2=>"Change lighting effect",3=>"Cycle fan mode",4=>"Windows key lock",
+                5=>"Mute / volume down / up",6=>"Microphone mute",7=>"Toggle display",8=>"Screen brightness",_=>"Toggle touchpad"
+            }
+            box(x+20,y,132,32,6,0x2a3039)
+            text(x+86,y+6,14,1,0xecf0f6,1,keys)
+            text(x+171,y+6,14,0,0xc5cedb,0,desc)
+        }
+    }
+}
+fn page(d:Dashboard) needs { Desktop } {
+    match d.page { 1=>lighting(d),2=>devices(d),3=>profiles(d),4=>tools_panel(),_=>fn_panel() }
+    let hint=match d.page {
+        1=>"Effect and timing are your selections. Only brightness can be read from the keyboard.",
+        2=>"Cooling and charge highlights show the last request accepted here. Fn + F5 or another app can change them.",
+        3=>"Choose a color in Lighting and power mode on Home. Save the profile, then link a local game or app.",
+        4=>"Shortcuts open Windows settings or the ASUS support site.",
+        _=>"Keep Armory Lite open or minimized. Windows handles volume. ASUS shortcut feedback depends on the driver."
+    }
+    text(30,594,14,0,if d.ticks>0 { 0xcefa69 } else { 0xa6afbf },0,if d.ticks>0 { d.message.clone() } else { hint })
+}

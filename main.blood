@@ -1,0 +1,201 @@
+namespace armory
+
+extern service Desktop {
+    fn open() -> i32 = "pc_open"
+    fn close() = "pc_close"
+    fn present() = "pc_present"
+    fn event() -> i32 = "pc_event"
+    fn action(id: i32) = "pc_action"
+    fn read(id: i32) -> i32 = "pc_read"
+    fn change(id: i32) -> i32 = "pc_change"
+    fn capability(id: i32) -> i32 = "pc_capability"
+    fn device(kind: i32, value: i32, color: i32, speed: i32) -> i32 = "pc_device"
+    fn color(current: i32) -> i32 = "pc_color"
+    fn scene(slot: i32, save: i32, mut values: [i32]) -> i32 = "pc_scene"
+    fn tool(id: i32) -> i32 = "pc_tool"
+    fn game(slot: i32, op: i32) -> i32 = "pc_game"
+    fn selection(id: i32) -> i32 = "pc_selection"
+    fn osd(action: i32) -> i32 = "pc_osd"
+    fn box(x: i32, y: i32, w: i32, h: i32, r: i32, color: i32) = "pc_box"
+    fn line(x: i32, y: i32, end_x: i32, end_y: i32, width: i32, color: i32) = "pc_line"
+    fn label(x: i32, y: i32, size: i32, bold: i32, color: i32, align: i32, text: [u8]) = "pc_label"
+    fn button(id: i32, x: i32, y: i32, w: i32, h: i32) -> i32 = "pc_button"
+}
+
+struct Meter {
+    value: i32 = -1
+    points: Vec<i32> = Vec.new<i32>()
+}
+
+fn Meter.update(mut m: Meter, n: i32) {
+    m.value = if n >= 0 && n <= 100 { n } else { -1 }
+    // Preserve missing intervals as gaps in the time series.
+    if m.points.len() == 41 { m.points = m.points.slice(1, 41) }
+    m.points.push(m.value)
+}
+
+struct Dashboard {
+    page: i32 = 0
+    light: Lighting = Lighting {}
+    thermal: i32 = -1
+    charge: i32 = -1
+    eco: i32 = -1
+    thermal_ok: bool = false
+    charge_ok: bool = false
+    profiles: Vec<Scene> = Vec.new<Scene>()
+    cpu: Meter = Meter {}
+    gpu: Meter = Meter {}
+    ram: Meter = Meter {}
+    total: i32 = -1
+    temp: i32 = -1
+    left_fan: i32 = -1
+    right_fan: i32 = -1
+    battery: i32 = -1
+    plugged: i32 = -1
+    mode: i32 = -1
+    hz: i32 = -1
+    low: bool = false
+    mid: bool = false
+    high: bool = false
+    paused: bool = false
+    watch_gpu: bool = false
+    remaining: i32 = 0
+    message: str = ""
+    ticks: i32 = 0
+}
+
+fn rpm(raw: i32) -> i32 {
+    if raw >= 0 && raw <= 120 { raw * 100 } else { -1 }
+}
+
+fn Dashboard.refresh(mut d: Dashboard) needs { Desktop } {
+    let ac = Desktop.read(4)
+    if d.plugged != ac { d.watch_gpu = ac == 1 && d.eco != 1 }
+    d.plugged = ac
+    d.battery = Desktop.read(3)
+    d.mode = Desktop.read(7)
+    let hz = Desktop.read(8)
+    if hz != d.hz || d.hz < 0 {
+        d.low = Desktop.read(60) == 1
+        d.mid = Desktop.read(120) == 1
+        d.high = Desktop.read(144) == 1
+        d.hz = hz
+    }
+    if d.page == 2 { d.eco = Desktop.capability(5) }
+    if d.page == 1 { d.light.level = Desktop.capability(1) }
+    if d.eco == 1 { d.watch_gpu = false }
+    if d.paused || d.page != 0 { return }
+    d.cpu.update(Desktop.read(0))
+    d.ram.update(Desktop.read(1))
+    d.total = Desktop.read(2)
+    d.left_fan = rpm(Desktop.read(5))
+    d.right_fan = rpm(Desktop.read(6))
+    if d.watch_gpu {
+        d.gpu.update(Desktop.read(9))
+        d.temp = Desktop.read(10)
+    } else {
+        Desktop.read(11)
+        d.gpu.update(-1)
+        d.gpu.points.clear()
+        d.temp = -1
+    }
+}
+
+fn Dashboard.notice(mut d: Dashboard, text: str) {
+    d.message = text.clone()
+    d.ticks = 5
+}
+
+fn Dashboard.handle(mut d: Dashboard, id: i32) needs { Desktop } {
+    if id == 1 && d.ticks > 0 { d.ticks -= 1 }
+    if d.remaining > 0 {
+        d.remaining = Desktop.read(12)
+        if id == 31 && d.remaining > 0 && Desktop.change(3) == 1 {
+            d.remaining = 0
+            d.notice("Refresh rate kept for this session.")
+        } else if id == 32 || d.remaining == 0 {
+            let ok = Desktop.change(4)
+            d.remaining = 0
+            d.notice(if ok == 1 { "Previous refresh rate restored." } else { "Restore failed. Open Display settings." })
+        }
+    } else if id >= 40 {
+        d.options(id)
+        return
+    } else if id == 5 {
+        d.paused = !d.paused
+        Desktop.read(11)
+        if !d.paused {
+            d.cpu.points.clear()
+            d.ram.points.clear()
+            d.gpu.points.clear()
+            Desktop.read(0)
+        }
+    } else if id == 7 && !d.paused && d.eco != 1 {
+        d.watch_gpu = !d.watch_gpu
+        if d.watch_gpu && d.plugged == 0 { d.notice("GPU sampling may use more battery.") }
+    } else if id >= 10 && id <= 12 && d.mode >= 0 && d.mode != id - 10 {
+        if Desktop.change(id - 10) == 1 { d.notice("Windows power mode updated.") }
+        else { d.notice("Mode unavailable. Check Windows power settings.") }
+    } else if id >= 20 && id <= 22 {
+        let hz: i32 = if id == 20 { 60 } else if id == 21 { 120 } else { 144 }
+        if d.hz != hz {
+            if Desktop.change(hz) == 1 { d.remaining = Desktop.read(12) }
+            else { d.notice("Windows could not apply that refresh rate.") }
+        }
+    } else if id == 6 || id == 8 || id == 9 {
+        Desktop.action(id)
+        return
+    }
+    if id == 1 || id == 5 || id == 7 {
+        d.refresh()
+    } else if id != 2 {
+        d.mode = Desktop.read(7)
+        d.hz = Desktop.read(8)
+    }
+}
+
+pub fn main() {
+    provide { Desktop } {
+        if Desktop.open() == 1 {
+            let d = Dashboard {}
+            d.setup()
+            d.refresh()
+            if Desktop.read(13) == 1 {
+                d.refresh()
+                assert(rpm(32) == 3200 && rpm(-1) == -1)
+                let history = Meter {}
+                for i in 0..60 { history.update(i.to_i32()) }
+                assert(history.points.len() == 41 && history.points[0] == 19)
+                history.update(-1)
+                assert(history.points.len() == 41 && history.points[40] == -1)
+                d.handle(5)
+                assert(d.paused)
+                d.handle(5)
+                assert(!d.paused)
+                if !d.watch_gpu && d.eco != 1 { d.handle(7) }
+                assert(d.watch_gpu || d.eco == 1)
+                d.handle(41)
+                d.handle(51)
+                assert(d.page == 1 && d.light.effect == 1)
+                d.handle(50)
+                assert(Desktop.device(0,0,255,1) == 0)
+                d.handle(40)
+                assert(Desktop.change(0) == 0 && Desktop.change(144) == 0)
+                d.remaining = 1
+                d.handle(1)
+                assert(d.remaining == 0)
+                d.ticks = 0
+                d.refresh()
+            }
+            loop {
+                draw(d)
+                Desktop.present()
+                let id = Desktop.event()
+                if id < 0 || id == 4 { break }
+                d.handle(id)
+            }
+            Desktop.close()
+        }
+    }
+}
+

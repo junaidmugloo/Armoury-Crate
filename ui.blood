@@ -1,0 +1,211 @@
+namespace armory
+
+fn text(x: i32, y: i32, size: i32, weight: i32, color: i32, align: i32, s: str) needs { Desktop } {
+    Desktop.label(x,y,size,weight,color,align,std.bytes.of_str(s).view_of())
+}
+
+fn box(x: i32, y: i32, w: i32, h: i32, r: i32, color: i32) needs { Desktop } {
+    Desktop.box(x,y,w,h,r,color)
+}
+
+fn line(x: i32, y: i32, a: i32, b: i32, color: i32) needs { Desktop } {
+    Desktop.line(x,y,a,b,2,color)
+}
+
+fn panel(x: i32, y: i32, w: i32, h: i32) needs { Desktop } {
+    box(x,y,w,h,14,0x2b3038)
+    box(x+1,y+1,w-2,h-2,13,0x191c22)
+}
+
+fn header(d: Dashboard) needs { Desktop } {
+    let accent: i32 = 0xcefa69
+    Desktop.line(32,37,42,17,6,accent)
+    Desktop.line(43,37,53,17,6,accent)
+    Desktop.line(54,37,59,27,6,accent)
+    text(74,14,19,1,0xf4f6fa,0,"Armory")
+    text(145,14,19,0,accent,0,"Lite")
+    navigation(d)
+    let power = if d.plugged == 1 { "Plugged in" } else if d.plugged == 0 { "On battery" } else { "Power unknown" }
+    let percent = if d.battery >= 0 { "${d.battery}%" } else { "—" }
+    text(646,18,13,0,0xb5bcc8,2,power)
+    box(659,21,24,13,3,0xb5bcc8)
+    box(660,22,22,11,2,0x101216)
+    box(684,25,2,5,1,0xb5bcc8)
+    if d.battery > 0 { box(662,24,(18*d.battery+50)/100,7,1,accent) }
+    text(696,17,14,1,0xf4f6fa,0,percent)
+    box(753,16,1,23,0,0x34383f)
+    if d.remaining == 0 && Desktop.button(6,769,6,48,42) > 0 { box(769,6,48,42,8,0x2a2e34) }
+    if Desktop.button(4,824,6,48,42) > 0 { box(824,6,48,42,8,0xb5384a) }
+    Desktop.line(787,28,799,28,1,0xe5e9f1)
+    Desktop.line(842,21,854,33,1,0xe5e9f1)
+    Desktop.line(842,33,854,21,1,0xe5e9f1)
+    box(0,55,888,1,0,0x292c32)
+    if d.page != 0 { return }
+    text(30,77,27,1,0xf4f6fa,0,"ASUS TUF Gaming F15")
+    box(322,84,82,24,6,0x242830)
+    text(363,88,12,1,0xc0c6d0,1,"FX506HC")
+    let hot = d.remaining == 0 && Desktop.button(5,742,78,116,36) > 0
+    box(742,78,116,36,18,if hot { 0x333b42 } else { 0x20242b })
+    if d.paused {
+        text(800,86,14,1,accent,1,"▶   Resume")
+    } else {
+        box(758,92,8,8,4,accent)
+        text(779,86,14,1,0xe9eef5,0,"Live")
+        box(822,89,1,14,0,0x484d55)
+        box(834,91,3,10,1,0xd1d6df)
+        box(840,91,3,10,1,0xd1d6df)
+    }
+}
+
+fn metric_icon(x: i32, kind: i32, c: i32) needs { Desktop } {
+    if kind == 0 {
+        box(x+3,157,16,16,3,c)
+        box(x+5,159,12,12,2,0x191c22)
+        box(x+8,162,6,6,1,c)
+        for i in 0..3 {
+            let v = i.to_i32()*5
+            box(x+5+v,154,2,4,1,c)
+            box(x+5+v,172,2,4,1,c)
+            box(x,159+v,4,2,1,c)
+            box(x+18,159+v,4,2,1,c)
+        }
+    } else {
+        box(x,158,23,14,3,c)
+        box(x+2,160,19,10,1,0x191c22)
+        if kind == 1 {
+            box(x+4,162,6,6,3,c)
+            box(x+13,162,6,6,3,c)
+        } else {
+            for i in 0..4 { box(x+4+i.to_i32()*4,162,3,6,1,c) }
+        }
+        box(x+4,173,10,2,0,c)
+        box(x+16,173,3,2,0,c)
+    }
+}
+
+fn metric(x: i32, kind: i32, title: str, subtitle: str, m: Meter, color: i32, shade: i32) needs { Desktop } {
+    panel(x,133,268,192)
+    metric_icon(x+20,kind,color)
+    text(x+54,153,16,1,0xe9edf5,0,title)
+    let value = if m.value >= 0 { "${m.value}%" } else { "—" }
+    text(x+19,181,36,1,0xf4f6fa,0,value)
+    text(x+20,228,14,0,0xa6afbf,0,subtitle)
+    // Keep a fixed time axis. Only draw samples actually observed.
+    for i in 0..5 {
+        box(x+20+i.to_i32()*57,263,1,42,0,0x282c33)
+    }
+    box(x+20,304,229,1,0,0x32363e)
+    let n = m.points.len()
+    if n == 0 { return }
+    for i in 1..n {
+        if m.points[i-1] < 0 || m.points[i] < 0 { continue }
+        let p = x+248-((n-i).to_i32()*228)/40
+        let q = x+248-((n-i-1).to_i32()*228)/40
+        let a = 303-m.points[i-1]*40/100
+        let b = 303-m.points[i]*40/100
+        for j in p..q {
+            let top = a+(b-a)*(j-p)/(q-p)
+            box(j,top,1,304-top,0,shade)
+        }
+        line(p,a,q,b,color)
+    }
+    if m.value < 0 { return }
+    let end = 303-m.value*40/100
+    box(x+243,end-5,10,10,5,shade)
+    box(x+245,end-3,6,6,3,color)
+}
+
+fn fan(x: i32, label: str, speed: i32) needs { Desktop } {
+    let c: i32 = 0xa9b3c2
+    box(x+9,370,6,6,3,c)
+    line(x+12,367,x+16,362,c)
+    line(x+16,362,x+21,364,c)
+    line(x+18,373,x+23,377,c)
+    line(x+23,377,x+21,382,c)
+    line(x+12,379,x+8,384,c)
+    line(x+8,384,x+3,382,c)
+    line(x+6,373,x+1,369,c)
+    line(x+1,369,x+3,364,c)
+    text(x+37,363,14,0,0xb8c1cf,0,label)
+    let value = if speed >= 0 { "$speed RPM" } else { "Unavailable" }
+    text(x+107,362,15,1,0xf0f4fa,0,value)
+}
+
+fn option(id: i32, x: i32, w: i32, title: str, active: bool, enabled: bool) needs { Desktop } {
+    let state = if enabled { Desktop.button(id,x,491,w,48) } else { 0 }
+    let bg: i32 = if active { 0xcefa69 } else if state > 0 { 0x353b44 } else { 0x242830 }
+    let fg: i32 = if active { 0x17200f } else if enabled { 0xe1e5ed } else { 0x767e8c }
+    if state == 2 { box(x-2,489,w+4,52,11,0xf4f6fa) }
+    box(x,491,w,48,9,bg)
+    text(x+w/2,505,14,1,fg,1,title)
+}
+
+fn controls(d: Dashboard) needs { Desktop } {
+    let enabled = d.remaining == 0
+    panel(30,420,478,143)
+    text(50,437,18,1,0xf1f4fa,0,"Windows power mode")
+    text(50,464,13,0,0xa6afbf,0,if d.mode < 0 { "Unavailable with the current plan" } else { "Applies to the current power source" })
+    option(10,50,134,"Efficiency",d.mode==0,enabled && d.mode>=0)
+    option(11,192,134,"Balanced",d.mode==1,enabled && d.mode>=0)
+    option(12,334,154,"Performance",d.mode==2,enabled && d.mode>=0)
+    panel(522,420,336,143)
+    if enabled {
+        text(542,437,18,1,0xf1f4fa,0,"Refresh rate")
+        let current = if d.hz > 0 { "Primary display  ·  ${d.hz} Hz" } else { "Display unavailable" }
+        text(542,464,13,0,0xa6afbf,0,current)
+        option(20,542,92,"60 Hz",d.hz==60,d.low)
+        option(21,642,92,"120 Hz",d.hz==120,d.mid)
+        option(22,742,96,"144 Hz",d.hz==144,d.high)
+    } else {
+        text(542,437,18,1,0xf1f4fa,0,"Keep ${d.hz} Hz?")
+        text(542,464,13,0,0xcefa69,0,"Restoring the previous rate in ${d.remaining}s")
+        option(32,542,143,"Revert",false,true)
+        option(31,693,145,"Keep",true,true)
+    }
+}
+
+fn shortcut(id: i32, x: i32, w: i32, title: str) needs { Desktop } {
+    let c: i32 = if Desktop.button(id,x,579,w,40)>0 { 0xcefa69 } else { 0xc6cfdd }
+    text(x+5,589,14,1,c,0,title)
+    let a = x+w-16
+    Desktop.line(a,604,a+9,595,1,c)
+    Desktop.line(a+1,595,a+9,595,1,c)
+    Desktop.line(a+9,595,a+9,603,1,c)
+}
+
+fn draw(d: Dashboard) needs { Desktop } {
+    box(0,0,888,642,0,0x101216)
+    header(d)
+    if d.page != 0 {
+        page(d)
+        return
+    }
+    metric(30,0,"CPU","Intel Core i5-11400H",d.cpu,0xcefa69,0x38472a)
+    metric(310,1,"GPU","GeForce RTX 3050 Laptop",d.gpu,0x72d7ff,0x233c50)
+    let ram = if d.total>0 { "${d.total} GB  ·  Physical memory" } else { "Physical memory" }
+    metric(590,2,"Memory",ram,d.ram,0xb9a1ff,0x39314e)
+    let gpu_label = if d.eco==1 { "Eco" } else if !d.watch_gpu { "Off" } else if d.temp<0 { "N/A" } else { "${d.temp} °C" }
+    let hot = d.eco!=1 && !d.paused && d.remaining==0 && Desktop.button(7,474,146,86,36)>0
+    box(475,150,84,30,8,if hot { 0x355364 } else { 0x22333e })
+    text(483,156,13,1,0x89dfff,0,gpu_label)
+    box(531,159,21,12,6,if d.watch_gpu { 0x72d7ff } else { 0x657080 })
+    box(if d.watch_gpu { 541 } else { 533 },161,8,8,4,0x17232d)
+    panel(30,339,828,67)
+    fan(50,"CPU fan",d.left_fan)
+    box(273,359,1,28,0,0x393e47)
+    fan(302,"GPU fan",d.right_fan)
+    text(706,363,14,0,0xa6afbf,2,"Switch fan mode")
+    box(721,358,45,30,6,0x2a2f38)
+    text(743,363,14,1,0xf0f4fa,1,"Fn")
+    text(779,362,15,0,0x949daa,1,"+")
+    box(792,358,45,30,6,0x2a2f38)
+    text(814,363,14,1,0xf0f4fa,1,"F5")
+    controls(d)
+    let status = if d.ticks>0 { d.message.clone() } else if d.paused { "Monitoring paused" } else if d.eco==1 { "Eco mode  ·  Switch to Standard under Device to use NVIDIA" } else if !d.watch_gpu { "GPU monitoring off  ·  Use the GPU switch to resume" } else { "Live usage  ·  Last 40 seconds" }
+    text(30,589,14,0,if d.ticks>0 { 0xcefa69 } else { 0x9da7b7 },0,status)
+    if d.remaining==0 {
+        shortcut(8,574,129,"Power settings")
+        shortcut(9,720,138,"Display settings")
+    }
+    box(0,641,888,1,0,0x343940)
+}
