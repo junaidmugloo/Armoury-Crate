@@ -39,6 +39,27 @@ fn Dashboard.setup(mut d: Dashboard) needs { Desktop } {
         d.profiles.push(s)
     }
 }
+// ASUS reports Fn + Left as 178 and Fn + Right as 179.
+fn next_effect(current: i32, code: i32) -> i32 {
+    if current==5 { return if code==178 { 4 } else { 0 } }
+    if code == 178 { (current+4)%5 } else { (current+1)%5 }
+}
+fn Dashboard.cycle_light(mut d: Dashboard, code: i32) needs { Desktop } {
+    let mode = next_effect(d.light.effect,code)
+    // Preview only. Save effect remains the explicit way to persist a mode.
+    if Desktop.device(0,mode,d.light.color,d.light.speed) != 1 {
+        Desktop.effect_feedback(code,-1)
+        d.notice("Lighting change failed. Check the ASUS driver and RGB support.")
+        return
+    }
+    d.light.rgb = true
+    Desktop.smart(15)
+    d.light.effect = mode
+    d.light.level = Desktop.capability(1)
+    Desktop.effect_feedback(code,mode)
+    if d.light.level == 0 { d.notice("${effect_name(mode)} selected. Press Fn + Up to turn on the backlight.") }
+    else { d.notice("Keyboard lighting   /   ${effect_name(mode)}") }
+}
 fn Dashboard.send_light(mut d: Dashboard, save: i32) needs { Desktop } {
     let l = d.light
     if !l.rgb { d.notice("RGB unavailable. Check ASUS System Control Interface.") }
@@ -51,6 +72,10 @@ fn Dashboard.profile(mut d: Dashboard, id: i32) needs { Desktop } {
     let slot = (id-100)%3
     let index = slot.to_u64()
     if id < 103 {
+        if d.light.effect==5 {
+            d.notice("Select a different lighting effect before saving. Screen Sync is manual only.")
+            return
+        }
         if d.mode<0 || d.light.level<0 || !d.light.rgb { d.notice("Set a power mode and lighting first.")
             return }
         let s = Scene {}
@@ -71,6 +96,7 @@ fn Dashboard.profile(mut d: Dashboard, id: i32) needs { Desktop } {
         let level = Desktop.device(2,v[3],0,0)
         let power = Desktop.change(v[4])
         if ok == 1 {
+            Desktop.smart(15)
             d.light.effect=v[0]
             d.light.color=v[1]
             d.light.speed=v[2]
@@ -82,7 +108,16 @@ fn Dashboard.profile(mut d: Dashboard, id: i32) needs { Desktop } {
     }
 }
 fn Dashboard.options(mut d: Dashboard, id: i32) needs { Desktop } {
-    if id >= 40 && id <= 45 {
+    if id==151 {
+        if Desktop.smart(17)==1 { d.notice("Starting the DirectX FPS counter for this overlay session.") }
+        else { d.notice("FPS counter unavailable. The overlay will still show hardware readings.") }
+        return
+    }
+    if id>=146 && id<=150 {
+        d.smart_option(id)
+        return
+    }
+    if id >= 40 && id <= 46 {
         let old=d.page
         d.page=id-40
         d.ticks=0
@@ -102,20 +137,39 @@ fn Dashboard.options(mut d: Dashboard, id: i32) needs { Desktop } {
     } else if id==141 {
         Desktop.osd(2)
         return
-    } else if id>=50 && id<=53 {
-        d.light.effect=id-50
-        if d.light.rgb { d.send_light(0) }
+    } else if (id>=50 && id<=53) || id==79 {
+        let mode=if id==79 { 4 } else { id-50 }
+        if mode==4 || d.light.effect>=4 {
+            if Desktop.device(0,mode,d.light.color,d.light.speed)==1 {
+                d.light.effect=mode
+                d.notice(if mode==4 { "Equalizer follows all Windows playback. Select Stop to end it." } else { "Keyboard effect changed." })
+            } else { d.notice("Could not switch lighting. Check the ASUS driver.") }
+        } else {
+            d.light.effect=mode
+            if d.light.rgb { d.send_light(0) }
+        }
+        Desktop.smart(15)
+        return
+    } else if id==142 && d.light.effect==4 {
+        d.light.effect=Desktop.audio(15)
+        Desktop.smart(15)
+        d.notice("Equalizer stopped.")
+    } else if id>=143 && id<=145 && d.light.effect==4 {
+        Desktop.audio(10+id-143)
+        return
     } else if id>=54 && id<=57 {
         if Desktop.device(2,id-54,0,0)==1 {
             d.light.level=id-54
             d.notice("Brightness updated.")
         } else { d.notice("Could not change brightness.") }
-    } else if id>=58 && id<=60 {
+    } else if id>=58 && id<=60 && d.light.effect<4 {
+        Desktop.smart(15)
         d.light.speed=id-58
         d.send_light(0)
-    } else if id>=61 && id<=71 {
+    } else if id>=61 && id<=71 && d.light.effect<4 {
         let next=if id==71 { Desktop.color(d.light.color) } else { swatch(id-61) }
         if next<0 { return }
+        Desktop.smart(15)
         d.light.color=next
         d.send_light(0)
     } else if id==72 || id==73 {

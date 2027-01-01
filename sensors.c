@@ -15,15 +15,15 @@ static int fan(DWORD id) {
     return (int)(out[0] - 65536);
 }
 
-static int cpu(void) {
-    static uint64_t last_total, last_idle;
+static uint64_t last_total, last_idle;
+static int cpu_sample(uint64_t *prev_total,uint64_t *prev_idle) {
     FILETIME a,b,c;
     if (!GetSystemTimes(&a,&b,&c)) return -1;
     uint64_t idle, kernel, user;
     memcpy(&idle,&a,8); memcpy(&kernel,&b,8); memcpy(&user,&c,8);
-    uint64_t total = kernel + user, dt = total-last_total, di = idle-last_idle;
-    int load = last_total && dt && di <= dt ? (int)((100*(dt-di)+dt/2)/dt) : -1;
-    last_total = total; last_idle = idle;
+    uint64_t total = kernel + user, dt = total-*prev_total, di = idle-*prev_idle;
+    int load = *prev_total && dt && di <= dt ? (int)((100*(dt-di)+dt/2)/dt) : -1;
+    *prev_total = total; *prev_idle = idle;
     return load;
 }
 
@@ -116,7 +116,7 @@ int pc_read(int id) {
     DEVMODEW cur;
     unsigned u[2], t;
     switch (id) {
-        case 0: return cpu();
+        case 0: return cpu_sample(&last_total,&last_idle);
         case 1: return GlobalMemoryStatusEx(&memory) ? (int)memory.dwMemoryLoad : -1;
         case 2: return GlobalMemoryStatusEx(&memory) ? (int)((memory.ullTotalPhys+536870912)>>30) : -1;
         case 3: return GetSystemPowerStatus(&power) && power.BatteryLifePercent<=100 ? power.BatteryLifePercent : -1;

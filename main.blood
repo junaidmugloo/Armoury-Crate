@@ -4,18 +4,23 @@ extern service Desktop {
     fn open() -> i32 = "pc_open"
     fn close() = "pc_close"
     fn present() = "pc_present"
+    fn background() -> i32 = "pc_background"
     fn event() -> i32 = "pc_event"
     fn action(id: i32) = "pc_action"
     fn read(id: i32) -> i32 = "pc_read"
     fn change(id: i32) -> i32 = "pc_change"
     fn capability(id: i32) -> i32 = "pc_capability"
     fn device(kind: i32, value: i32, color: i32, speed: i32) -> i32 = "pc_device"
+    fn audio(id: i32) -> i32 = "pc_audio"
+    fn smart(id: i32) -> i32 = "pc_smart"
+    fn rules(mut selection: [i32]) -> i32 = "pc_rules"
     fn color(current: i32) -> i32 = "pc_color"
     fn scene(slot: i32, save: i32, mut values: [i32]) -> i32 = "pc_scene"
     fn tool(id: i32) -> i32 = "pc_tool"
     fn game(slot: i32, op: i32) -> i32 = "pc_game"
     fn selection(id: i32) -> i32 = "pc_selection"
     fn osd(action: i32) -> i32 = "pc_osd"
+    fn effect_feedback(code: i32, effect: i32) = "pc_effect_feedback"
     fn box(x: i32, y: i32, w: i32, h: i32, r: i32, color: i32) = "pc_box"
     fn line(x: i32, y: i32, end_x: i32, end_y: i32, width: i32, color: i32) = "pc_line"
     fn label(x: i32, y: i32, size: i32, bold: i32, color: i32, align: i32, text: [u8]) = "pc_label"
@@ -107,6 +112,25 @@ fn Dashboard.notice(mut d: Dashboard, text: str) {
 }
 
 fn Dashboard.handle(mut d: Dashboard, id: i32) needs { Desktop } {
+    if id==160 {
+        d.automate()
+        return
+    }
+    if id == 4 {
+        // Closing the dashboard cancels any pending display preview.
+        d.remaining = 0
+        d.ticks = 0
+        if !d.paused {
+            d.cpu.points.clear()
+            d.ram.points.clear()
+            d.gpu.points.clear()
+        }
+        return
+    }
+    if id == 178 || id == 179 {
+        d.cycle_light(id)
+        return
+    }
     if id == 1 && d.ticks > 0 { d.ticks -= 1 }
     if d.remaining > 0 {
         d.remaining = Desktop.read(12)
@@ -159,7 +183,7 @@ pub fn main() {
         if Desktop.open() == 1 {
             let d = Dashboard {}
             d.setup()
-            d.refresh()
+            if Desktop.background()==0 { d.refresh() }
             if Desktop.read(13) == 1 {
                 d.refresh()
                 assert(rpm(32) == 3200 && rpm(-1) == -1)
@@ -178,6 +202,17 @@ pub fn main() {
                 d.handle(51)
                 assert(d.page == 1 && d.light.effect == 1)
                 d.handle(50)
+                for i in 0..5 {
+                    let mode = i.to_i32()
+                    assert(next_effect(mode,179) == (mode+1)%5)
+                    assert(next_effect(mode,178) == (mode+4)%5)
+                }
+                assert(Desktop.device(0,4,255,1)==0)
+                assert(Desktop.device(0,5,255,1)==0 && Desktop.smart(13)==0)
+                // Read-only checks reject writes. A rejected key must not advance the UI.
+                d.handle(179)
+                d.handle(178)
+                assert(d.light.effect == 0 && d.page == 1)
                 assert(Desktop.device(0,0,255,1) == 0)
                 d.handle(40)
                 assert(Desktop.change(0) == 0 && Desktop.change(144) == 0)
@@ -188,10 +223,12 @@ pub fn main() {
                 d.refresh()
             }
             loop {
-                draw(d)
-                Desktop.present()
+                if Desktop.background() == 0 {
+                    draw(d)
+                    Desktop.present()
+                }
                 let id = Desktop.event()
-                if id < 0 || id == 4 { break }
+                if id < 0 { break }
                 d.handle(id)
             }
             Desktop.close()

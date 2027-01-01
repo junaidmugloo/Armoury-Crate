@@ -1,0 +1,17 @@
+I rebuilt the Armoury Crate features I use most on my ASUS TUF F15. The Windows executable came to 240,128 bytes.
+
+I called it Armory Lite. I wrote the interface and app logic in Blood, with a C bridge to Windows, ASUS hardware controls and NVIDIA sensors.
+
+My favorite detail is the little popup that shows keyboard brightness while the dashboard is minimized. I can adjust the backlight without leaving my editor.
+
+The demo also shows fan speeds, GPU temperature, power presets, battery charge limits and RGB lighting. I built this version for my FX506HC, so support on other laptops is still an open question.
+
+Code on GitHub
+https://github.com/junaidmugloo/Armoury-Crate
+
+Download the Windows installer or portable app
+https://github.com/junaidmugloo/Armoury-Crate/releases/tag/v2.1.0
+
+Which laptop control do you reach for most often?
+
+#BloodLang #WindowsDevelopment #BuildInPublic #ASUSTUF

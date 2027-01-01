@@ -10,9 +10,9 @@ work = root / '.build' / 'msi'
 work.mkdir(parents=True, exist_ok=True)
 os.chdir(work)
 msi = WinDLL('msi.dll', winmode=0x800)
-version = '2.1.0'
+version = '2.3.0'
 output = root / 'ArmoryLite-Setup.msi'
-product = '{43BC616D-6D66-4422-AF36-ED7C1CF93F24}'
+product = '{AAC4D410-1D5A-4E3B-B23D-63FF75D0CA6D}'
 component = '{8F815746-BB9F-47E9-A027-21902D35021C}'
 upgrade = '{56446BBF-1A4A-4727-A512-B5E8CBD1F535}'
 
@@ -69,7 +69,7 @@ table('Upgrade','UpgradeCode VersionMin VersionMax Language Attributes Remove Ac
 table('Directory','Directory Directory_Parent DefaultDir','s72 S72 l255','Directory',[
     ('TARGETDIR','','SourceDir'),('LocalAppDataFolder','TARGETDIR','.'),
     ('UserPrograms','LocalAppDataFolder','Programs'),('INSTALLDIR','UserPrograms','ARMORY~1|Armory Lite'),
-    ('ProgramMenuFolder','TARGETDIR','.')])
+    ('ProgramMenuFolder','TARGETDIR','.'),('StartupFolder','TARGETDIR','.')])
 table('Component','Component ComponentId Directory_ Attributes Condition KeyPath',
       's72 S38 s72 i2 S255 S72','Component',[('Main',component,'INSTALLDIR',260,'','InstalledMarker')])
 table('Feature','Feature Feature_Parent Title Description Display Level Directory_ Attributes',
@@ -87,7 +87,8 @@ table('Shortcut','Shortcut Directory_ Name Component_ Target Arguments Descripti
       's72 s72 l128 s72 s72 S255 L255 I2 S72 I2 I2 S72','Shortcut',[
       ('StartShortcut','ProgramMenuFolder','ARMORY~1|Armory Lite','Main','[#App]','','Armory Lite','','armory.ico',0,1,'INSTALLDIR')])
 table('RemoveFile','FileKey Component_ FileName DirProperty InstallMode','s72 s72 L255 s72 i2','FileKey',
-      [('RemoveDir','Main','','INSTALLDIR',2)])
+      [('RemoveDir','Main','','INSTALLDIR',2),
+       ('RemoveStartup','Main','ALSTART.LNK|Armory Lite Startup.lnk','StartupFolder',2)])
 table('LaunchCondition','Condition Description','s255 l255','Condition',[
       ('Installed OR VersionNT64 >= 603','64-bit Windows is required.'),
       ('Installed OR NOT ARMORY_NEW','A newer version of Armory Lite is already installed.')])

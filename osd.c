@@ -1,4 +1,4 @@
-// Passive ASUS firmware notifications. No keyboard hook or input injection.
+// ASUS firmware notifications. No keyboard hook or input injection.
 #include <wbemidl.h>
 #include <oleauto.h>
 #define FN_NOTICE (WM_APP+71)
@@ -7,6 +7,8 @@
 #define FN_TEST 1001
 #define FN_PANEL 1002
 #define FN_DELAY 7
+#define FN_LEFT 178
+#define FN_RIGHT 179
 static HWND toast;
 static HANDLE stopped,watch_thread;
 static HPOWERNOTIFY panel_notify;
@@ -34,12 +36,9 @@ static DWORD WINAPI watch_asus(LPVOID target) {
     ULONGLONG retry=0,sample=0;
     int previous=-1,reported=0;
     while(WaitForSingleObject(stopped,0)==WAIT_TIMEOUT) {
-        if(!InterlockedCompareExchange(&fn_enabled,0,0)) {
-            if(events) { IEnumWbemClassObject_Release(events);events=NULL; }
-            previous=-1;retry=0;reported=0;
-            WaitForSingleObject(stopped,300);
-            continue;
-        }
+        // Effect shortcuts use WMI even when the user hides popup feedback.
+        int feedback=InterlockedCompareExchange(&fn_enabled,0,0);
+        if(!feedback) previous=-1;
         if(!events && GetTickCount64()>=retry) {
             if(svc) { IWbemServices_Release(svc);svc=NULL; }
             if(SUCCEEDED(com) && !loc) CoCreateInstance(&CLSID_WbemLocator,NULL,
@@ -57,7 +56,7 @@ static DWORD WINAPI watch_asus(LPVOID target) {
         }
         int status=events ? 1 : 2;
         if(reported!=status) { PostMessageW(dest,FN_STATUS,status,0);reported=status; }
-        if(GetTickCount64()>=sample) {
+        if(feedback && GetTickCount64()>=sample) {
             int level=state_of(BACKLIGHT);
             if(level>=0) {
                 level &= 3;
@@ -115,15 +114,15 @@ static LRESULT CALLBACK toast_proc(HWND win,UINT msg,WPARAM wp,LPARAM lp) {
         RECT r;GetClientRect(win,&r);
         SetMapMode(dc,MM_ANISOTROPIC);SetWindowExtEx(dc,348,84,NULL);
         SetViewportExtEx(dc,r.right,r.bottom,NULL); SetBkMode(dc,TRANSPARENT);
-        osd_rect(dc,0,0,348,84,0x191c22);
-        osd_rect(dc,0,0,4,84,0xcefa69);
+        osd_rect(dc,0,0,348,84,palette[UI_CARD]);
+        osd_rect(dc,0,0,4,84,palette[UI_ACCENT]);
         if(caption && shortcut) {
-            osd_text(dc,20,12,13,rgb(0xcefa69),shortcut,TA_LEFT);
-            osd_text(dc,20,32,19,rgb(0xf4f6fa),caption,TA_LEFT);
-            osd_text(dc,327,33,17,rgb(0xb9c3d0),value_text,TA_RIGHT);
+            osd_text(dc,20,12,13,rgb(palette[UI_HIGHLIGHT]),shortcut,TA_LEFT);
+            osd_text(dc,20,32,19,rgb(palette[UI_INK]),caption,TA_LEFT);
+            osd_text(dc,327,33,17,rgb(palette[UI_MUTED]),value_text,TA_RIGHT);
             if(bar_max>0) {
-                osd_rect(dc,20,65,307,4,0x3f454f);
-                if(bar>0) osd_rect(dc,20,65,307*bar/bar_max,4,0xcefa69);
+                osd_rect(dc,20,65,307,4,palette[UI_EDGE]);
+                if(bar>0) osd_rect(dc,20,65,307*bar/bar_max,4,palette[UI_ACCENT]);
             }
         }
         EndPaint(win,&paint);return 0;
@@ -140,8 +139,12 @@ static int toast_info(int code,int level) {
         title=L"Keyboard brightness";
         if(level>=0 && level<=3) {maximum=3;value=(const WCHAR*[]){L"Off",L"Low",L"Mid",L"High"}[level];}
         break;
-    case 178:key=L"Fn + Left";title=L"Keyboard lighting";value=L"Previous";break;
-    case 179:key=L"Fn + Right";title=L"Keyboard lighting";value=L"Next";break;
+    case FN_LEFT:case FN_RIGHT:
+        key=code==FN_LEFT?L"Fn + Left":L"Fn + Right";
+        title=L"Keyboard lighting";
+        value=level>=0 && level<5 ?
+            (const WCHAR*[]){L"Static",L"Breathing",L"Color cycle",L"Strobe",L"Equalizer"}[level] : L"Failed";
+        break;
     case 174:case 153:key=L"Fn + F5";title=L"Fan mode shortcut";break;
     case 124:key=L"Fn + F4";title=L"Microphone toggle";break;
     case 107:key=L"Fn + F10";title=L"Touchpad toggle";break;
@@ -171,6 +174,11 @@ static void show_toast(int code,int level) {
     InvalidateRect(toast,NULL,FALSE);UpdateWindow(toast);SetTimer(toast,1,1800,NULL);
 }
 static void fn_event(int code,int level) {
+    // Dispatch to Blood so shortcuts, profiles and the Lighting page share state.
+    if(code==FN_LEFT || code==FN_RIGHT) {
+        pending=code;
+        return;
+    }
     if(!fn_enabled) return;
     if(code==196 || code==197 || code==199) {
         delayed_key=code;SetTimer(window,FN_DELAY,120,NULL);return;
@@ -182,7 +190,13 @@ static void fn_event(int code,int level) {
     if(code==16 || code==32) level=panel_level;
     show_toast(code,level);
 }
+void pc_effect_feedback(int code,int effect) {
+    if(check_only || (code!=FN_LEFT && code!=FN_RIGHT)) return;
+    fn_last=code;
+    show_toast(code,effect);
+}
 static void start_osd(HINSTANCE app) {
+    load_theme();
     WNDCLASSW cls={.lpfnWndProc=toast_proc,.hInstance=app,.lpszClassName=L"ArmoryLiteFnPopup"};
     if(!RegisterClassW(&cls)) return;
     toast=CreateWindowExW(WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE|WS_EX_TOPMOST|WS_EX_TRANSPARENT|WS_EX_LAYERED,
@@ -210,7 +224,7 @@ int pc_osd(int action) {
     if(action==0 || action==1) {
         InterlockedExchange(&fn_enabled,action);
         remember(L"FnPopups",action);
-        if(!action) {ShowWindow(toast,SW_HIDE);fn_status=0;}
+        if(!action) ShowWindow(toast,SW_HIDE);
         else show_toast(FN_TEST,0);
     } else if(action==2) show_toast(FN_TEST,0);
     else if(action==3) return !toast || !watch_thread ? -1 : fn_status;

@@ -18,6 +18,8 @@ int pc_selection(int key) {
     default:return recall(L"Timing",2)&15;
     }
 }
+#include "equalizer.c"
+#include "screen.c"
 static int confirm(const WCHAR *message) {
     return !check_only && MessageBoxW(window,message,L"Armory Lite",MB_ICONQUESTION|MB_YESNO|MB_DEFBUTTON2)==IDYES;
 }
@@ -36,9 +38,23 @@ static int gpu_mode(int eco) {
 int pc_device(int kind,int a,int b,int c) {
     if(check_only || !tuf_model()) return 0;
     switch(kind) {
-    case 0:return set_rgb(0,a,b,c);
+    case 0:
+        if(a==5) return screen_start(b,c);
+        if(a==4) {
+            if(!music_start(b,c)) return 0;
+            screen_stop(0);
+            return 1;
+        }
+        if(!set_rgb(0,a,b,c)) return 0;
+        screen_stop(0);
+        music_stop(0);
+        last_effect=a;
+        return 1;
     case 1:
         if(!set_rgb(1,a,b,c)) return 0;
+        screen_stop(0);
+        music_stop(0);
+        last_effect=a;
         remember(L"Color",b);remember(L"Effect",a);remember(L"Speed",c);
         return 1;
     case 2:return a>=0 && a<=3 && write_setting(BACKLIGHT,0x80|a);
@@ -61,7 +77,7 @@ int pc_color(int current) {
 }
 static int valid_scene(int *v) {
     BYTE buf[6];
-    return color_packet(buf,0,v[0],v[1],v[2]) && v[3]>=0 && v[3]<=3 && v[4]>=0 && v[4]<=2;
+    return color_packet(buf,0,v[0]==4?0:v[0],v[1],v[2]) && v[3]>=0 && v[3]<=3 && v[4]>=0 && v[4]<=2;
 }
 // Local, explicitly selected applications only. No command strings or auto-start.
 static int local_program(WCHAR *path) {

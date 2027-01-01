@@ -1,0 +1,72 @@
+namespace armory
+
+fn Dashboard.automate(mut d:Dashboard) needs { Desktop } {
+    let values=Vec.filled<i32>(3,0)
+    values[0]=d.light.effect
+    values[1]=d.light.color
+    values[2]=d.light.speed
+    if Desktop.rules(mut values.items.slice_mut(0,3))==0 { return }
+    d.light.effect=values[0]
+    d.light.color=values[1]
+    d.light.speed=values[2]
+    d.light.level=Desktop.capability(1)
+    d.mode=Desktop.read(7)
+    d.hz=Desktop.read(8)
+    let active=Desktop.smart(5)
+    if Desktop.smart(8)==1 { d.notice("Some automatic settings were unavailable. Check Home and Lighting.") }
+    else if active==1 { d.notice("Smart Battery is active.") }
+    else if active==2 { d.notice("Auto Game Mode is active.") }
+    else { d.notice("Automatic mode ended.") }
+}
+fn Dashboard.smart_option(mut d:Dashboard,id:i32) needs { Desktop } {
+    if id==146 {
+        if Desktop.smart(0)==1 {
+            d.light.effect=Desktop.smart(10)
+            d.notice("Screen Sync stopped.")
+        } else if Desktop.device(0,5,d.light.color,d.light.speed)==1 {
+            d.light.effect=5
+            d.notice("Screen Sync follows the primary display. You can stop it from the tray.")
+        } else { d.notice("Screen Sync unavailable. Check the ASUS keyboard driver.") }
+        Desktop.smart(15)
+        return
+    }
+    if id==148 && Desktop.smart(2)==0 && (!d.profiles[0].saved || !d.profiles[0].linked) {
+        d.notice("Save the Gaming profile and link its game under Profiles first.")
+        return
+    }
+    if Desktop.smart(id-136)==0 {
+        d.notice("Could not change this setting. Check the linked app or Windows permissions.")
+        return
+    }
+    if id==147 || id==148 { d.automate() }
+    if id==149 { d.notice(if Desktop.smart(3)==1 { "Armory Lite will start in the tray at sign-in." } else { "Start at sign-in is off." }) }
+    if id==150 && Desktop.smart(4)==1 && Desktop.smart(7)==0 {
+        d.notice("Overlay on. Windows did not provide access to FPS data.")
+    }
+}
+fn smart_panel(d:Dashboard) needs { Desktop } {
+    page_title("Smart controls","Automation & gaming")
+    let active=Desktop.smart(5)
+    for i in 0..5 {
+        let j=i.to_i32()
+        let y=121+92*j
+        let on=Desktop.smart(j)==1
+        panel(30,y,828,82)
+        let name=match j { 0=>"Screen Sync",1=>"Smart Battery",2=>"Auto Game Mode",3=>"Start with Windows",_=>"Gaming overlay" }
+        let hint=match j {
+            0=>if on && Desktop.smart(9)!=0 { "Unable to sync. Check the display and keyboard driver." } else { "Match the keyboard to the primary display. No screenshots are saved." },
+            1=>"On battery, use Efficiency, 60 Hz and low keyboard brightness.",
+            2=>if !d.profiles[0].linked || !d.profiles[0].saved { "First save Gaming and link a game on the Profiles tab." } else { "On AC, use Performance, 144 Hz and Gaming lighting until the game exits." },
+            3=>"Launch in the system tray when you sign in to this Windows account.",
+            _=>if on && Desktop.smart(7)==0 { "FPS needs Windows approval for this session." } else { "CPU, GPU, memory, GPU temperature and DirectX FPS when available." }
+        }
+        text(51,y+12,18,1,INK,0,name)
+        text(51,y+44,14,0,MUTED,0,hint)
+        if j==0 && on { box(679,y+30,21,21,10,Desktop.smart(6)) }
+        if j==4 && on && Desktop.smart(16)==1 { btn(151,583,y+23,129,"Enable FPS",false,true) }
+        if j>0 && j<3 && j==active {
+            text(702,y+29,14,1,HIGHLIGHT,2,if Desktop.smart(8)==1 { "Partial" } else { "Active" })
+        }
+        btn(146+j,726,y+23,110,if on { "On" } else { "Off" },on,j!=0 || d.light.rgb)
+    }
+}

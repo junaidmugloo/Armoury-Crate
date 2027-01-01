@@ -1,0 +1,28 @@
+namespace armory
+
+// Negative drawing colors select roles from theme.c. Positive RGB values and
+// black are literal colors for keyboard swatches, custom colors and profiles.
+const SURFACE: i32 = -1
+const CARD: i32 = -2
+const EDGE: i32 = -3
+const GRID: i32 = -4
+const INK: i32 = -5
+const MUTED: i32 = -6
+const DIM: i32 = -7
+const CONTROL: i32 = -8
+const HOVER: i32 = -9
+const DISABLED: i32 = -10
+const ACCENT: i32 = -11
+const ON_ACCENT: i32 = -12
+const HIGHLIGHT: i32 = -13
+const ACCENT_FILL: i32 = -14
+const GPU_LINE: i32 = -15
+const GPU_FILL: i32 = -16
+const GPU_BADGE: i32 = -17
+const GPU_HOVER: i32 = -18
+const GPU_INK: i32 = -19
+const RAM_LINE: i32 = -20
+const RAM_FILL: i32 = -21
+const SWITCH_KNOB: i32 = -22
+const TRACK: i32 = -23
+const CLOSE_HOVER: i32 = -24

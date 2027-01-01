@@ -31,7 +31,7 @@ This is an independent, unsigned project for Windows x64. ASUS hardware controls
 
 1. [Install Armory Lite](https://github.com/junaidmugloo/Armoury-Crate/releases/download/v2.1.0/ArmoryLite-Setup.msi) for your Windows account and open it from Start. You can also [run the portable app](https://github.com/junaidmugloo/Armoury-Crate/releases/download/v2.1.0/ArmoryLite.exe) directly.
 2. On **Home**, give the CPU chart two samples to start. Gaps in the charts mean a reading was unavailable.
-3. Open **Fn keys** and select **Test popup**. A panel should appear at the top of your primary display for about two seconds. Leave the app open or minimized to keep popups active.
+3. Open **Fn keys** and select **Test popup**. A panel should appear at the top of your primary display for about two seconds. In v2.1.2, the listener stays active when you close the dashboard.
 
 ## What you can control
 
@@ -50,6 +50,38 @@ This is an independent, unsigned project for Windows x64. ASUS hardware controls
 </p>
 
 ## Using the laptop controls
+
+**System tray (v2.1.2).** Close the dashboard with **X** or **Alt + F4** to keep Fn shortcuts and popups active while dashboard monitoring stops. Click the tray icon or launch Armory Lite again to reopen it. Right-click the icon and choose **Quit Armory Lite** to stop the listener before upgrading or uninstalling. Use **Smart → Start with Windows** in v2.3.0 to launch in the tray at sign-in.
+
+**Windows theme (v2.1.2).** The dashboard and Fn popups follow the Windows app mode and accent color under **Settings → Personalization → Colors**. Labels adjust for contrast. Keyboard lighting and saved profile colors stay independent.
+
+**Fn lighting shortcuts.** **Fn + Right** cycles through Static → Breathing → Color cycle → Strobe → Equalizer → Static in v2.2.0. **Fn + Left** goes in reverse. Strobe flashes. Your color and speed stay selected, and the popup shows the new effect when the driver accepts it. The shortcuts also work with popups off. Press **Fn + Up** if the backlight is off. Choose **Lighting → Save effect** to keep the selection after reboot.
+
+### Smart controls (v2.3.0)
+
+The **Smart** tab has five independent switches, all off by default.
+
+| Switch | What happens when enabled |
+| --- | --- |
+| **Screen Sync** | Samples a 40 × 24 grid on the primary display to choose one keyboard color. Processing is local. No images are saved. Select it manually from Smart or Lighting. Stop from either tab or the tray. |
+| **Smart Battery** | On battery, requests Efficiency, 60 Hz and low keyboard brightness. An unlit keyboard stays off. |
+| **Auto Game Mode** | Save the **Gaming** profile and link the actual game EXE. With AC connected, bringing that program to the foreground triggers Performance, 144 Hz and the saved lighting and brightness. The rule stays active through Alt + Tab until the process ends. |
+| **Start with Windows** | Adds a shortcut for this account that starts the app in the tray at sign-in. Turn it off to remove the shortcut. |
+| **Gaming overlay** | Shows CPU, GPU, memory, GPU temperature and available foreground DirectX frame rates. The overlay is click-through and can also be toggled from the tray. GPU polling can use extra battery. |
+
+The two automatic rules continue in the tray. **Partial** means at least one requested setting was unavailable. When the rule ends, the app attempts to restore settings that still match what it applied. The keyboard can only return to the last effect known to Armory Lite. Screen Sync and Equalizer are mutually exclusive.
+
+FPS is estimated from DirectX presentation events. Some programs and exclusive fullscreen modes may not show data. A dash indicates unavailable data. If Windows denies [frame tracing access](https://learn.microsoft.com/en-us/windows/win32/api/evntrace/nf-evntrace-starttracew), **Enable FPS** requests Windows approval to run a separate frame counter until the overlay closes. You can leave FPS off and use the other readings.
+
+### Music-reactive lighting (v2.2.0)
+
+Select **Lighting → Equalizer** or press **Fn + Left** once from Static. Play audio on the default Windows output. Nine live bars show the spectrum. Bass drives red, mids drive green and treble drives blue. The FX506HC keyboard displays one blended color at a time. Try **High** sensitivity for quieter tracks. This effect can produce rapid changes in brightness and color.
+
+The [WASAPI loopback stream](https://learn.microsoft.com/en-us/windows/win32/coreaudio/loopback-recording) follows all playback on the default device, including notifications. The app analyzes samples locally, saves no audio and never opens a microphone. Equalizer changes only the lighting. It leaves playback volume and sound settings alone.
+
+Equalizer runs while selected, including in the tray. Select **Stop equalizer** in Lighting or the tray menu to return to the previous selection. You can also select another effect. Equalizer uses temporary lighting commands and cannot be saved to the keyboard firmware.
+
+### Device settings
 
 **Power and cooling.** Windows power mode and ASUS cooling presets are independent. Turbo requires AC power. Fn + F5 or another ASUS utility can override a preset. The cooling and charging highlights show the last request the driver accepted in this session. Select 100% to remove a lower charge limit.
 
@@ -73,7 +105,7 @@ The keyboard has a single RGB zone. The transparent WASD keys share the same col
 
 Try **Fn + Down** and **Fn + Up** for keyboard brightness. If popups are disabled, turn them on under **Fn keys**. The app listens for ASUS firmware events through Windows Management Instrumentation and monitors keyboard and display brightness changes. Other apps changing brightness can also trigger a popup. Armory Lite uses no keyboard hook and records no typed text.
 
-**Listening for ASUS shortcuts** means the driver subscription is open. Check the last-event line to see whether the driver sent an event. If the interface is unavailable, the app retries while brightness monitoring continues. Closing Armory Lite stops the listener.
+**Listening for ASUS shortcuts** means the driver subscription is open. Check the last-event line to see whether the driver sent an event. If the interface is unavailable, the app retries while brightness monitoring continues. Use **Quit Armory Lite** in the system tray to stop the listener.
 
 Some [ASUS shortcuts](https://dlcdnets.asus.com/pub/ASUS/GamingNB/FX506HC/E18638_FX506H_FX706H_EM_V2.pdf#page=38) are handled entirely by firmware or Windows. Windows handles volume feedback. For Fn + F5, the popup identifies the shortcut because the FX506HC does not reliably report the resulting cooling preset. Exclusive fullscreen apps can hide overlays.
 
@@ -102,7 +134,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Fetch -Chec
 
 [build.ps1](./build.ps1) downloads [Blood 0.0.30](https://github.com/anomalyco/blood/releases/tag/v0.0.30) and [LLVM-MinGW 20261215](https://github.com/mstorsjo/llvm-mingw/releases/tag/20261215) into `.tools`, verifies the archives with SHA-256, emits LLVM IR and links `ArmoryLite.exe`. Omit `-Fetch` on subsequent builds.
 
-The `-Check` run blocks hardware writes and profile changes. It checks chart history, fan conversion, pause and resume, GPU sampling, RGB encoding, page changes and timeouts. It briefly polls the NVIDIA GPU and renders six BMP previews in `.build`. The separate [popup integration test](./osd_smoke.c) checks visibility, focus and automatic dismissal.
+The `-Check` run blocks hardware writes and profile changes. It checks chart history, fan conversion, pause and resume, GPU sampling, RGB encoding, page changes and timeouts. It briefly polls the NVIDIA GPU and renders seven BMP previews in `.build`. The separate [popup integration test](./osd_smoke.c) checks visibility, focus and automatic dismissal. The [tray test](./tray_smoke.c) checks both close paths, Fn events, reopening and quitting on an interactive Windows desktop.
 
 To package `ArmoryLite-Setup.msi`, run `python package_msi.py`. This step uses Python, Windows Installer and MakeCab. You can verify the payload by comparing the SHA-256 hash of the extracted EXE with the build output.
 
@@ -112,7 +144,13 @@ To package `ArmoryLite-Setup.msi`, run `python package_msi.py`. This step uses P
 | --- | --- |
 | Blood entry point, state and interface | [main.blood](./main.blood), [ui.blood](./ui.blood), [pages.blood](./pages.blood), [options.blood](./options.blood) |
 | Native Windows integration | [native.c](./native.c), [controls.c](./controls.c), [osd.c](./osd.c) |
-| Hardware controls and monitoring | [asus.c](./asus.c), [sensors.c](./sensors.c) |
+| Hardware controls and monitoring | [asus.c](./asus.c), [sensors.c](./sensors.c), [equalizer.c](./equalizer.c) |
 | Build and packaging | [package.blood](./package.blood), [build.ps1](./build.ps1), [package_msi.py](./package_msi.py) |
+
+The [Smart tests](./smart_test.c) exercise dominant color selection, rule priority, DirectX event filtering and a temporary shortcut in the build directory. The optional `--overlay` flag checks hardware readings and a temporary overlay on the interactive desktop.
+
+The [equalizer tests](./equalizer_test.c) check nine frequency bands at three sample rates, silence, color mixing, sample formats and sensitivity. The optional `--endpoint` argument verifies the default output without reading playback packets.
+
+The drawing roles in [palette.blood](./palette.blood) correspond to the Windows theme colors in [theme.c](./theme.c). The app uses negative values for these roles so literal RGB colors pass through unchanged.
 
 Hardware references include the [ASUS ACPI interface](https://github.com/seerge/g-helper/blob/main/app/AsusACPI.cs), [TUF RGB command definitions](https://kernel.googlesource.com/pub/scm/linux/kernel/git/torvalds/linux/+/master/drivers/platform/asus/asus-wmi.c), [Windows display API](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-changedisplaysettingsexw) and [Windows power mode identifiers](https://github.com/Charles-YYH/PowerModeSwitcher/blob/master/PowerModeSwitcher/PowerMode.cs).
